@@ -27,13 +27,13 @@ removed unless `-KeepBuild` is supplied for diagnosis.
 ## Resource boundary corpus
 
 The `resources*.wat` fixtures cover all four resource kinds, imported resource
-re-exports, individual table/global/tag changes, type-index renumbering, and
-escaped export names. `resources-imports-start-changed` has the same resource
+re-exports, shared memory32, non-shared memory64, individual table/global/tag
+changes, type-index renumbering, and escaped export names. `resources-imports-start-changed` has the same resource
 surface but a start function with a visible side effect; the generated adapter
 must reject these unexpected bytes before executing that function.
 
-Run `pwsh -NoProfile -File scripts/verify-resources.ps1` to rebuild these WAT
+Run `powershell -NoProfile -File scripts/verify-resources.ps1` to rebuild these WAT
 files in a temporary directory, validate them with `wasm-tools`, and compare
 their bytes with the committed `resources*.wasm` files. The gate also compiles
-freshly generated adapters with strict TypeScript and runs real Node resource
-and rejection tests. It does not overwrite the committed fixtures.
+freshly generated adapters with strict TypeScript and runs real Node and Chromium
+resource and rejection tests. It does not overwrite the committed fixtures.

@@ -136,6 +136,32 @@ const scenarios = new Map([
     table.set(0, token);
     equal(table.get(0), token, "escaped table identity");
   }],
+  ["non-shared memory64 import re-export and operations", async () => {
+    const wide = await adapter("resources-memory64");
+    const host = { memory64: new WebAssembly.Memory({ initial: 1n, maximum: 3n, address: "i64" }) };
+    const exports = await wide.instantiateWithResources(await bytes("resources-memory64"), { env: host });
+    equal(exports.imported_memory64, host.memory64, "memory64 re-export identity");
+    equal(exports.memory64 instanceof WebAssembly.Memory, true, "memory64 kind");
+    new Uint8Array(host.memory64.buffer)[31] = 73;
+    equal(exports.read_host_memory64(31n), 73, "memory64 Wasm read");
+    exports.write_host_memory64(31n, 89);
+    equal(new Uint8Array(host.memory64.buffer)[31], 89, "memory64 Wasm write");
+    equal(exports.memory64.grow(1n), 1n, "memory64 growth result");
+    equal(exports.memory64.buffer.byteLength, 2 * 65536, "memory64 grown size");
+  }],
+  ["shared memory32 import re-export and operations", async () => {
+    const shared = await adapter("resources-shared-memory");
+    const host = { shared_memory: new WebAssembly.Memory({ initial: 1, maximum: 3, shared: true }) };
+    const exports = await shared.instantiateWithResources(await bytes("resources-shared-memory"), { env: host });
+    equal(exports.imported_shared_memory, host.shared_memory, "shared memory re-export identity");
+    equal(exports.shared_memory instanceof WebAssembly.Memory, true, "shared memory kind");
+    new Uint8Array(host.shared_memory.buffer)[37] = 61;
+    equal(exports.read_host_shared_memory(37), 61, "shared memory Wasm read");
+    exports.write_host_shared_memory(37, 97);
+    equal(new Uint8Array(host.shared_memory.buffer)[37], 97, "shared memory Wasm write");
+    equal(exports.shared_memory.grow(1), 1, "shared memory growth result");
+    equal(exports.shared_memory.buffer.byteLength, 2 * 65536, "shared memory grown size");
+  }],
 ]);
 
 const rejectionCases = new Map([
@@ -165,6 +191,23 @@ for (const [label, imports] of rejectionCases) {
     const artifact = await bytes("resources-imports");
     await expectRejectionBeforeApplicationStart(
       () => imported.instantiateWithResources(artifact, imports()), artifact,
+    );
+  });
+}
+
+for (const [label, name, imports] of [
+  ["memory64 import rejects memory32", "resources-memory64", () => ({
+    env: { memory64: new WebAssembly.Memory({ initial: 1, maximum: 3 }) },
+  })],
+  ["shared memory import rejects non-shared memory32", "resources-shared-memory", () => ({
+    env: { shared_memory: new WebAssembly.Memory({ initial: 1, maximum: 3 }) },
+  })],
+]) {
+  scenarios.set(`rejects ${label} before application start`, async () => {
+    const artifact = await bytes(name);
+    const generated = await adapter(name);
+    await expectRejectionBeforeApplicationStart(
+      () => generated.instantiateWithResources(artifact, imports()), artifact,
     );
   });
 }

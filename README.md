@@ -10,11 +10,15 @@ host-contract drift, and emits a strict TypeScript/ESM adapter. See [the
 validation evidence](docs/validation.md) for local results, historical public
 Linux/Windows CI runs, hashes, runtime observations, and limits.
 
-Published release: `0717lee/moonhostabi@0.6.1`. This source tree is verified
-with `moonc v1.0.0-rc1+3c0520448`. See
+Release candidate: `0717lee/moonhostabi@0.7.0`; the latest published release is
+`0.6.1`. This source tree is verified with `moonc v1.0.0-rc1+3c0520448`. See
 [release availability and installation](docs/library-api.md),
 [Mooncakes](https://mooncakes.io/docs/0717lee/moonhostabi) and the
 [Changelog](CHANGELOG.md).
+
+Version `0.7.0` adds generated-adapter support for shared memory32 and
+non-shared memory64, and reduces projector index and membership lookup
+complexity.
 
 Version `0.6.0` adds [checked input limits](docs/input-limits.md),
 [reproducible native benchmarks](docs/performance.md), and
@@ -173,10 +177,12 @@ a type index, so even the same artifact requires a new v4 lock before its tag
 compatibility can be accepted. Invalid or mismatched resource contracts and
 unsupported generation also return `3`.
 
-Generated resource adapters currently support non-shared memory32 with
-65,536-byte pages, table32 with `funcref` or `externref` elements, and globals
-and tag parameters using scalar types or `externref`. Analysis can record a
-wider surface than generation supports. The runtime requires Web Crypto
+Generated resource adapters currently support non-shared memory32, shared
+memory32, and non-shared memory64 with 65,536-byte pages, table32 with `funcref`
+or `externref` elements, and globals and tag parameters using scalar types or
+`externref`. Shared memory requires a maximum; shared memory64 remains outside
+the generated subset. Analysis can record a wider surface than generation
+supports. The runtime requires Web Crypto
 `crypto.subtle` (Node.js 24 or a supporting browser in a secure context); any
 artifact byte change requires a new adapter. See the
 [resource protocol walkthrough](docs/resource-protocol.md) for fixtures,
@@ -187,7 +193,7 @@ Run the source resource gate after installing the locked runtime dependencies:
 ```powershell
 npm --prefix runtime ci
 npm --prefix runtime exec -- playwright install chromium
-pwsh -NoProfile -File scripts/verify-resources.ps1
+powershell -NoProfile -File scripts/verify-resources.ps1
 ```
 
 Success ends with `MOONHOSTABI_RESOURCE_E2E_STATUS=GO`.

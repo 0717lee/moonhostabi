@@ -6,7 +6,7 @@ test("resource server exposes only explicit generated adapters and fixtures", as
   const html = await request.get("/");
   expect(html.status()).toBe(200);
   expect(html.headers()["content-type"]).toBe("text/html; charset=utf-8");
-  for (const name of ["resources", "resources-imports", "resources-escaped"]) {
+  for (const name of ["resources", "resources-imports", "resources-escaped", "resources-memory64", "resources-shared-memory"]) {
     const adapter = await request.get(`/generated/${name}/adapter.js`);
     expect(adapter.status()).toBe(200);
     expect(adapter.headers()["content-type"]).toBe("text/javascript; charset=utf-8");

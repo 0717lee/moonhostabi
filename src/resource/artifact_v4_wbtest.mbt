@@ -139,6 +139,26 @@ test "artifact v4 distinguishes ordinary and shared memory" {
 }
 
 ///|
+test "artifact v4 contract preserves non-shared memory64 flags" {
+  let surface = project_resource_artifact(
+    memory_artifact_fixture([
+      (5, b"\x01\x05\x01\x03"),
+      (7, b"\x01\x03mem\x02\x00"),
+    ]),
+  )
+  assert_eq(surface.memories.length(), 1)
+  assert_true(surface.memories[0].memory64)
+  assert_false(surface.memories[0].shared)
+  assert_eq(surface.memories[0].page_size_log2, 16)
+  let contract = create_resource_contract_v5(surface)
+  assert_true(validate_resource_contract_v5(surface, contract))
+  assert_eq(
+    decode_resource_contract_v5(encode_resource_contract_v5(contract)),
+    contract,
+  )
+}
+
+///|
 test "artifact v4 resolves imported and defined memory index spaces" {
   let surface = project_resource_artifact(
     memory_artifact_fixture([

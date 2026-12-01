@@ -161,4 +161,49 @@ assert.equal(new Uint8Array(escapedMemory.buffer)[1], 61);
 escapedTable.set(0, hostToken);
 assert.equal(escapedTable.get(0), hostToken);
 
-console.log(`resource adapter E2E: real local/imported/re-exported resources, import snapshots and ${rejectionCases.length + 4} rejection cases passed`);
+const memory64 = await adapter("resources-memory64");
+const memory64Bytes = await bytes("resources-memory64");
+const memory64Host = {
+  memory64: new WebAssembly.Memory({ initial: 1n, maximum: 3n, address: "i64" }),
+};
+const memory64Exports = await memory64.instantiateWithResources(memory64Bytes, { env: memory64Host });
+assert.equal(memory64Exports.imported_memory64, memory64Host.memory64);
+assert.ok(memory64Exports.memory64 instanceof WebAssembly.Memory);
+new Uint8Array(memory64Host.memory64.buffer)[31] = 73;
+assert.equal(memory64Exports.read_host_memory64(31n), 73);
+memory64Exports.write_host_memory64(31n, 89);
+assert.equal(new Uint8Array(memory64Host.memory64.buffer)[31], 89);
+assert.equal(memory64Exports.memory64.grow(1n), 1n);
+assert.equal(memory64Exports.memory64.buffer.byteLength, 2 * 65536);
+
+const sharedMemory = await adapter("resources-shared-memory");
+const sharedMemoryBytes = await bytes("resources-shared-memory");
+const sharedMemoryHost = {
+  shared_memory: new WebAssembly.Memory({ initial: 1, maximum: 3, shared: true }),
+};
+const sharedMemoryExports = await sharedMemory.instantiateWithResources(sharedMemoryBytes, { env: sharedMemoryHost });
+assert.equal(sharedMemoryExports.imported_shared_memory, sharedMemoryHost.shared_memory);
+assert.ok(sharedMemoryExports.shared_memory instanceof WebAssembly.Memory);
+new Uint8Array(sharedMemoryHost.shared_memory.buffer)[37] = 61;
+assert.equal(sharedMemoryExports.read_host_shared_memory(37), 61);
+sharedMemoryExports.write_host_shared_memory(37, 97);
+assert.equal(new Uint8Array(sharedMemoryHost.shared_memory.buffer)[37], 97);
+assert.equal(sharedMemoryExports.shared_memory.grow(1), 1);
+assert.equal(sharedMemoryExports.shared_memory.buffer.byteLength, 2 * 65536);
+
+await assert.rejects(
+  () => memory64.instantiateWithResources(memory64Bytes, {
+    env: { memory64: new WebAssembly.Memory({ initial: 1, maximum: 3 }) },
+  }),
+  /MHA_ADAPTER_MISMATCH/,
+  "memory64 import must reject memory32",
+);
+await assert.rejects(
+  () => sharedMemory.instantiateWithResources(sharedMemoryBytes, {
+    env: { shared_memory: new WebAssembly.Memory({ initial: 1, maximum: 3 }) },
+  }),
+  /MHA_ADAPTER_MISMATCH/,
+  "shared memory import must reject non-shared memory32",
+);
+
+console.log(`resource adapter E2E: real local/imported/re-exported resources, memory64/shared memory, import snapshots and ${rejectionCases.length + 6} rejection cases passed`);

@@ -2,7 +2,7 @@
 const GENERATION_MANIFEST_VERSION : Int32 = 1
 
 ///|
-pub const MOONHOSTABI_VERSION : String = "0.6.1"
+pub const MOONHOSTABI_VERSION : String = "0.7.0"
 
 ///|
 const MAX_GENERATION_MANIFEST_LENGTH : Int32 = 64 * 1024

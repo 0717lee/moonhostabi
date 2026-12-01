@@ -71,21 +71,24 @@ test "function index lookup covers imported defined and invalid indices" {
     desc: @wasm_types.ImportDesc::Func(1),
   })
   wasm_module.funcs.push(2)
+  let imported_types = imported_function_types(wasm_module)
 
-  guard function_type_at_index(wasm_module, 0) is Some(first_import) else {
+  guard function_type_at_index(wasm_module, imported_types, 0)
+    is Some(first_import) else {
     fail("expected first imported function type")
   }
-  guard function_type_at_index(wasm_module, 1) is Some(second_import) else {
+  guard function_type_at_index(wasm_module, imported_types, 1)
+    is Some(second_import) else {
     fail("expected second imported function type")
   }
-  guard function_type_at_index(wasm_module, 2) is Some(defined) else {
+  guard function_type_at_index(wasm_module, imported_types, 2) is Some(defined) else {
     fail("expected defined function type")
   }
   debug_inspect(first_import.results, content="<ReadOnlyArray: [F64]>")
   debug_inspect(second_import.results, content="<ReadOnlyArray: [I64]>")
   debug_inspect(defined.results, content="<ReadOnlyArray: [I32]>")
-  assert_true(function_type_at_index(wasm_module, -1) is None)
-  assert_true(function_type_at_index(wasm_module, 3) is None)
+  assert_true(function_type_at_index(wasm_module, imported_types, -1) is None)
+  assert_true(function_type_at_index(wasm_module, imported_types, 3) is None)
 }
 
 ///|
@@ -522,7 +525,8 @@ test "private type fast path matches full canonical projection at large boundari
       module_.types,
       type_rec_groups=module_.type_rec_groups,
     )
-    let full_types = project_reachable_types(module_, full_map)
+    let imported_types = imported_function_types(module_)
+    let full_types = project_reachable_types(module_, imported_types, full_map)
     assert_eq(full_types.length(), 0)
     guard module_.func_type_at(0) is Some(signature) else {
       fail("expected scalar signature")
@@ -561,4 +565,104 @@ test "invalid public function roots keep unknown signatures and reachable GC def
     abi.exports[0].stable_text(),
     "func export missing_function(unknown(exports[missing_function].functions[99]))->()",
   )
+}
+
+///|
+test "reindexed function types preserve imported and defined signatures" {
+  let original = @wasm_types.Module::empty()
+  original.types.push(@wasm_types.SubType::func([I32], [I32]))
+  original.types.push(@wasm_types.SubType::func([I64], [I64]))
+  original.imports.push({ mod_name: "env", name: "imported", desc: Func(0), })
+  original.funcs.push(1)
+  original.exports.push({ name: "imported", desc: Func(0), })
+  original.exports.push({ name: "defined", desc: Func(1), })
+
+  let reindexed = @wasm_types.Module::empty()
+  reindexed.types.push(@wasm_types.SubType::func([], [F64]))
+  reindexed.types.push(@wasm_types.SubType::func([I32], [I32]))
+  reindexed.types.push(@wasm_types.SubType::func([I64], [I64]))
+  reindexed.imports.push({ mod_name: "env", name: "imported", desc: Func(1), })
+  reindexed.funcs.push(2)
+  reindexed.exports.push({ name: "imported", desc: Func(0), })
+  reindexed.exports.push({ name: "defined", desc: Func(1), })
+
+  assert_eq(project_host_abi(original), project_host_abi(reindexed))
+}
+
+///|
+test "multiple function imports and exports ignore non-function imports and keep invalid diagnostics" {
+  let module_ = @wasm_types.Module::empty()
+  module_.types.push(@wasm_types.SubType::func([], [F64]))
+  module_.types.push(@wasm_types.SubType::func([I32], [I64]))
+  module_.types.push(@wasm_types.SubType::func([I32, I32], [I32]))
+  module_.imports.push({
+    mod_name: "env",
+    name: "global",
+    desc: Global(@wasm_types.GlobalType::{ value_type: I32, mutable: false, }),
+  })
+  module_.imports.push({ mod_name: "env", name: "first", desc: Func(0), })
+  module_.imports.push({ mod_name: "env", name: "second", desc: Func(1), })
+  module_.funcs.push(2)
+  module_.funcs.push(0)
+  module_.exports.push({ name: "imported_second", desc: Func(1), })
+  module_.exports.push({ name: "defined_first", desc: Func(2), })
+  module_.exports.push({ name: "defined_second", desc: Func(3), })
+  module_.exports.push({ name: "negative", desc: Func(-1), })
+  module_.exports.push({ name: "missing", desc: Func(99), })
+
+  let abi = project_host_abi(module_)
+
+  assert_eq(abi.imports.length(), 2)
+  assert_eq(abi.exports.length(), 5)
+  assert_eq(abi.imports[0].stable_text(), "func import env.first()->(f64)")
+  assert_eq(abi.imports[1].stable_text(), "func import env.second(i32)->(i64)")
+  let expected_exports = [
+    ("defined_first", "func export defined_first(i32,i32)->(i32)"),
+    ("defined_second", "func export defined_second()->(f64)"),
+    ("imported_second", "func export imported_second(i32)->(i64)"),
+    (
+      "missing", "func export missing(unknown(exports[missing].functions[99]))->()",
+    ),
+    (
+      "negative", "func export negative(unknown(exports[negative].functions[-1]))->()",
+    ),
+  ]
+  for expected in expected_exports {
+    let (name, text) = expected
+    let mut found = false
+    for exported in abi.exports {
+      if exported.name == name {
+        assert_eq(exported.stable_text(), text)
+        found = true
+      }
+    }
+    assert_true(found)
+  }
+}
+
+///|
+test "typed GC projection deduplicates canonical IDs without reordering definitions" {
+  let module_ = @wasm_types.Module::empty()
+  let struct_type = @wasm_types.SubType::simple(
+    Struct({ fields: [{ storage_type: Val(I32), mutable: false, }], }),
+  )
+  module_.types.push(struct_type)
+  module_.types.push(struct_type)
+  module_.types.push(
+    @wasm_types.SubType::func([RefStruct(0), RefNullStruct(1)], []),
+  )
+  for group in [0, 1, 2] {
+    module_.type_rec_groups.push(group)
+  }
+  module_.imports.push({ mod_name: "env", name: "consume", desc: Func(2), })
+
+  let abi = project_host_abi(module_)
+
+  assert_eq(abi.types.length(), 1)
+  guard abi.types[0] is @model.Struct(definition) else {
+    fail("expected one canonical struct definition")
+  }
+  assert_eq(definition.id, "type[0]")
+  assert_eq(abi.imports[0].params[0].stable_text(), "ref type[0]")
+  assert_eq(abi.imports[0].params[1].stable_text(), "ref null type[0]")
 }

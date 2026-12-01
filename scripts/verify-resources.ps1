@@ -15,7 +15,7 @@ $runLeaf = 'moonhostabi-resources-' + [Guid]::NewGuid().ToString('N')
 $runRoot = [IO.Path]::GetFullPath((Join-Path $hostTempRoot $runLeaf))
 $fixtureRoot = Join-Path $runRoot 'fixtures with spaces'
 $compiledRoot = Join-Path $runRoot 'compiled'
-$pathComparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+$pathComparison = if ($env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
 
 function Assert-ExactTempChild {
   $resolvedRun = (Resolve-Path -LiteralPath $script:runRoot).ProviderPath
@@ -54,8 +54,14 @@ function Invoke-Cli {
   )
   $stdoutPath = Join-Path $script:runRoot 'cli.stdout'
   $stderrPath = Join-Path $script:runRoot 'cli.stderr'
-  & $script:cliPath @Arguments 1> $stdoutPath 2> $stderrPath
-  $exitCode = $LASTEXITCODE
+  $previousErrorActionPreference = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & $script:cliPath @Arguments 1> $stdoutPath 2> $stderrPath
+    $exitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
   $stdout = [IO.File]::ReadAllText($stdoutPath)
   $stderr = [IO.File]::ReadAllText($stderrPath)
   if ($exitCode -ne $ExpectedExit) {
@@ -66,7 +72,7 @@ function Invoke-Cli {
   }
   if ($TextOutput) { return $stdout }
   # Parse the actual wire output. A literal interpolation placeholder must fail here.
-  $stdout | ConvertFrom-Json -Depth 100
+  $stdout | ConvertFrom-Json
 }
 
 function Assert-Report {
@@ -105,8 +111,8 @@ function Assert-Change {
     throw "Unexpected $Kind.$Field change: $($change | ConvertTo-Json -Compress)"
   }
   # The before/after payloads must themselves be JSON values, not informal summaries.
-  $null = $change.before | ConvertFrom-Json -Depth 100
-  $null = $change.after | ConvertFrom-Json -Depth 100
+  $null = $change.before | ConvertFrom-Json
+  $null = $change.after | ConvertFrom-Json
 }
 
 [IO.Directory]::CreateDirectory($fixtureRoot) | Out-Null
@@ -121,7 +127,7 @@ try {
   if ($wasmToolsCommands.Count -gt 0) {
     $wasmTools = $wasmToolsCommands[0].Source
   } else {
-    $executableName = if ($IsWindows) { 'wasm-tools.exe' } else { 'wasm-tools' }
+    $executableName = if ($env:OS -eq 'Windows_NT') { 'wasm-tools.exe' } else { 'wasm-tools' }
     $bundledRoot = Join-Path $repositoryRoot '.tools/wasm-tools'
     $bundled = @(Get-ChildItem -LiteralPath $bundledRoot -Recurse -File | Where-Object { $_.Name -ceq $executableName })
     if ($bundled.Count -ne 1) { throw 'Install wasm-tools or provide exactly one bundled executable under .tools/wasm-tools.' }
@@ -157,7 +163,7 @@ try {
   $baseline = Join-Path $fixtureRoot 'resources.wasm'
   $lock = Join-Path $runRoot 'resources.lock.json'
   $null = Invoke-Cli @('resource-lock-v4', $baseline, '--out', $lock)
-  $lockDocument = Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json -Depth 100
+  $lockDocument = Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json
   if ($lockDocument.lockfileVersion -ne 4 -or $lockDocument.abi.schemaVersion -ne 4) {
     throw 'Expected resource lock v4 and resource surface v4.'
   }
@@ -174,6 +180,13 @@ try {
   if (@($same.changes).Count -ne 0) { throw 'Unchanged resource ABI produced changes.' }
   $reindexed = Invoke-Cli @('resource-verify', (Join-Path $fixtureRoot 'resources-reindexed.wasm'), '--against', $lock, '--format', 'json')
   Assert-Report $reindexed 'compatible' 0
+  foreach ($name in @('resources-memory64', 'resources-shared-memory')) {
+    $artifact = Join-Path $fixtureRoot "$name.wasm"
+    $memoryLock = Join-Path $runRoot "$name.lock.json"
+    $null = Invoke-Cli @('resource-lock-v4', $artifact, '--out', $memoryLock)
+    $memoryReport = Invoke-Cli @('resource-verify', $artifact, '--against', $memoryLock, '--format', 'json')
+    Assert-Report $memoryReport 'compatible' 0
+  }
 
   $cases = @(
     @{ Name = 'resources-table-type-changed'; Kind = 'tables'; Field = 'elementType'; Before = '"externref"'; After = '"funcref"' },
@@ -203,13 +216,13 @@ try {
 
   $legacyLock = Join-Path $runRoot 'resources-v3.lock.json'
   $null = Invoke-Cli @('resource-lock-v3', $baseline, '--out', $legacyLock)
-  $null = Get-Content -LiteralPath $legacyLock -Raw | ConvertFrom-Json -Depth 100
+  $null = Get-Content -LiteralPath $legacyLock -Raw | ConvertFrom-Json
   $legacyReport = Invoke-Cli @('resource-verify', $baseline, '--against', $legacyLock, '--format', 'json') -ExpectedExit 3
   Assert-Report $legacyReport 'unknown' 3
   $escaped = Join-Path $fixtureRoot 'resources-escaped.wasm'
   $escapedLock = Join-Path $runRoot 'escaped-v3.lock.json'
   $null = Invoke-Cli @('resource-lock-v3', $escaped, '--out', $escapedLock)
-  $escapedDocument = Get-Content -LiteralPath $escapedLock -Raw | ConvertFrom-Json -Depth 100
+  $escapedDocument = Get-Content -LiteralPath $escapedLock -Raw | ConvertFrom-Json
   if (
     $escapedDocument.abi.memories[0].name -cne "memory`"quoted`nname" -or
     $escapedDocument.abi.tables[0].name -cne 'table\name'
@@ -221,16 +234,32 @@ try {
 
   $resourceContract = Join-Path $runRoot 'resources.contract.json'
   [IO.Directory]::CreateDirectory((Join-Path $runRoot 'generated')) | Out-Null
-  foreach ($name in @('resources', 'resources-imports', 'resources-escaped')) {
+  foreach ($name in @('resources', 'resources-imports', 'resources-escaped', 'resources-memory64', 'resources-shared-memory')) {
     $artifact = Join-Path $fixtureRoot "$name.wasm"
     $contract = Join-Path $runRoot "$name.contract.json"
     $null = Invoke-Cli @('resource-contract', $artifact, '--out', $contract)
-    $contractDocument = Get-Content -LiteralPath $contract -Raw | ConvertFrom-Json -Depth 100
+    $contractDocument = Get-Content -LiteralPath $contract -Raw | ConvertFrom-Json
     if ($contractDocument.schemaVersion -ne 5) { throw 'Expected resource contract schema version 5.' }
+    if ($name -in @('resources-memory64', 'resources-shared-memory')) {
+      if (@($contractDocument.memories).Count -ne 3 -or @($contractDocument.unsupported).Count -ne 0) {
+        throw "Expected three resolved memories and no unsupported metadata for $name."
+      }
+      $expectedMemory64 = $name -eq 'resources-memory64'
+      foreach ($memory in $contractDocument.memories) {
+        if (
+          $memory.memory64 -ne $expectedMemory64 -or
+          $memory.shared -eq $expectedMemory64 -or
+          $memory.pageSizeLog2 -ne 16 -or
+          $memory.minimumPages -ne 1 -or $memory.maximumPages -ne 3
+        ) {
+          throw "Unexpected memory flags or limits for $name`: $($memory | ConvertTo-Json -Compress)"
+        }
+      }
+    }
     $generated = Join-Path $runRoot "generated/$name"
     $null = Invoke-Cli @('generate', $artifact, '--resource-contract', $contract, '--out', $generated)
     foreach ($json in Get-ChildItem -LiteralPath $generated -Filter '*.json' -File) {
-      $null = Get-Content -LiteralPath $json.FullName -Raw | ConvertFrom-Json -Depth 100
+      $null = Get-Content -LiteralPath $json.FullName -Raw | ConvertFrom-Json
     }
     Invoke-Checked $node @(
       $tsc, '--strict', '--noImplicitAny', '--target', 'ES2022', '--module', 'ES2022',

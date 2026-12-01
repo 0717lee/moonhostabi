@@ -108,27 +108,31 @@ fn unresolved_function(
 }
 
 ///|
+fn imported_function_types(wasm_module : @wasm_types.Module) -> Array[Int32] {
+  let type_indices : Array[Int32] = []
+  for imported in wasm_module.imports {
+    match imported.desc {
+      Func(type_index) => type_indices.push(type_index)
+      _ => ()
+    }
+  }
+  type_indices
+}
+
+///|
 fn function_type_index_at_index(
   wasm_module : @wasm_types.Module,
+  imported_function_types : Array[Int32],
   function_index : Int32,
 ) -> Int32? {
   if function_index < 0 {
     return None
   }
-  let mut imported_function_count = 0
-  for imported in wasm_module.imports {
-    match imported.desc {
-      Func(type_index) => {
-        if imported_function_count == function_index {
-          return Some(type_index)
-        }
-        imported_function_count += 1
-      }
-      _ => ()
-    }
+  if function_index < imported_function_types.length() {
+    return Some(imported_function_types[function_index])
   }
-  let defined_index = function_index - imported_function_count
-  if defined_index < 0 || defined_index >= wasm_module.funcs.length() {
+  let defined_index = function_index - imported_function_types.length()
+  if defined_index >= wasm_module.funcs.length() {
     return None
   }
   Some(wasm_module.funcs[defined_index])
@@ -137,9 +141,13 @@ fn function_type_index_at_index(
 ///|
 fn function_type_at_index(
   wasm_module : @wasm_types.Module,
+  imported_function_types : Array[Int32],
   function_index : Int32,
 ) -> @wasm_types.FuncType? {
-  match function_type_index_at_index(wasm_module, function_index) {
+  match
+    function_type_index_at_index(
+      wasm_module, imported_function_types, function_index,
+    ) {
     Some(type_index) => wasm_module.func_type_at(type_index)
     None => None
   }
@@ -216,6 +224,7 @@ fn project_supertypes(
 ///|
 fn project_reachable_types(
   wasm_module : @wasm_types.Module,
+  imported_function_types : Array[Int32],
   canonical_type_indices : Array[Int32],
 ) -> Array[@model.AbiTypeDef] {
   let worklist : Array[Int32] = []
@@ -226,14 +235,16 @@ fn project_reachable_types(
   }
   for exported in wasm_module.exports {
     if exported.desc is Func(function_index) {
-      if function_type_index_at_index(wasm_module, function_index)
+      if function_type_index_at_index(
+          wasm_module, imported_function_types, function_index,
+        )
         is Some(type_index) {
         worklist.push(type_index)
       }
     }
   }
 
-  let visited : Array[Int32] = []
+  let visited : Map[Int32, Bool] = Map([])
   let reachable : Array[Int32] = []
   let mut cursor = 0
   while cursor < worklist.length() {
@@ -241,10 +252,10 @@ fn project_reachable_types(
     cursor += 1
     if type_index < 0 ||
       type_index >= wasm_module.types.length() ||
-      visited.contains(type_index) {
+      visited.get(type_index) is Some(true) {
       continue
     }
-    visited.push(type_index)
+    visited[type_index] = true
     reachable.push(type_index)
     let subtype = wasm_module.types[type_index]
     for supertype in subtype.supertypes {
@@ -280,12 +291,12 @@ fn project_reachable_types(
   })
 
   let definitions : Array[@model.AbiTypeDef] = []
-  let emitted_ids : Array[String] = []
+  let emitted_ids : Map[String, Bool] = Map([])
   for type_index in reachable {
     guard canonical_type_id(type_index, canonical_type_indices) is Some(type_id) else {
       continue
     }
-    if emitted_ids.contains(type_id) {
+    if emitted_ids.get(type_id) is Some(true) {
       continue
     }
     let subtype = wasm_module.types[type_index]
@@ -307,7 +318,7 @@ fn project_reachable_types(
             ),
           }),
         )
-        emitted_ids.push(type_id)
+        emitted_ids[type_id] = true
       }
       Array(array_type) => {
         definitions.push(
@@ -318,7 +329,7 @@ fn project_reachable_types(
             element: project_field(array_type.element, canonical_type_indices),
           }),
         )
-        emitted_ids.push(type_id)
+        emitted_ids[type_id] = true
       }
       Func(_) => ()
       Cont(_) => ()
@@ -329,6 +340,7 @@ fn project_reachable_types(
 
 ///|
 fn project_host_abi(wasm_module : @wasm_types.Module) -> @model.HostAbi {
+  let imported_function_types = imported_function_types(wasm_module)
   let canonical_type_indices = if @wasm_adapter.host_abi_needs_type_canonicalization(
       wasm_module,
     ) {
@@ -371,7 +383,10 @@ fn project_host_abi(wasm_module : @wasm_types.Module) -> @model.HostAbi {
   for exported in wasm_module.exports {
     match exported.desc {
       Func(function_index) =>
-        match function_type_at_index(wasm_module, function_index) {
+        match
+          function_type_at_index(
+            wasm_module, imported_function_types, function_index,
+          ) {
           Some(function_type) =>
             exports.push(
               project_function(
@@ -397,7 +412,9 @@ fn project_host_abi(wasm_module : @wasm_types.Module) -> @model.HostAbi {
     schema_version: 1,
     imports: @model.sort_abi_functions(imports),
     exports: @model.sort_abi_functions(exports),
-    types: project_reachable_types(wasm_module, canonical_type_indices),
+    types: project_reachable_types(
+      wasm_module, imported_function_types, canonical_type_indices,
+    ),
     features: detect_moonbit_features(wasm_module),
   }
 }

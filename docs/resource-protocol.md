@@ -4,12 +4,14 @@ Version `0.5.0` introduces this workflow; the `0717lee/moonhostabi@0.4.1` packag
 does not include it. It gives memory, table, global, and exception-tag boundaries
 their own lock, contract, comparison report, and generated runtime checks. The
 function-only `verify` report and default `generate` path keep their existing
-behavior. Check the [Mooncakes package](https://mooncakes.io/docs/0717lee/moonhostabi)
-for published versions.
+behavior. Version `0.7.0` extends generated adapters to shared memory32 and
+non-shared memory64 with 65,536-byte pages. Check the
+[Mooncakes package](https://mooncakes.io/docs/0717lee/moonhostabi) for published
+versions.
 
 ## Create a lock and contract from the fixture
 
-Run these commands from the repository root in PowerShell 7, after the
+Run these commands from the repository root in PowerShell 5.1 or later, after the
 [development setup](../README.md#development-setup). Use a fresh temporary
 directory so the lock and contract have an existing parent and the generated
 adapter has a new output path:
@@ -222,17 +224,36 @@ artifact bytes (`BufferSource`), not a precompiled `WebAssembly.Module`.
 
 | Resource | Generated adapter support                                                  |
 | -------- | -------------------------------------------------------------------------- |
-| Memory   | Non-shared memory32 with 65,536-byte pages                                 |
+| Memory   | Non-shared memory32, shared memory32, or non-shared memory64 with 65,536-byte pages; shared memory requires a maximum |
 | Table    | Table32 with `funcref` or `externref` elements                             |
 | Global   | `i32`, `i64`, `f32`, `f64`, or `externref`; declared mutability is checked |
 | Tag      | Parameters using `i32`, `i64`, `f32`, `f64`, or `externref`; no results    |
 
-Analysis and locking can describe a wider surface, including shared memory
-flags. That does not make those resources representable by this generator.
-Shared memory, memory64, table64, custom page sizes, typed GC references, `v128`,
-and unresolved signatures do not gain adapter support from a contract. A
+Analysis and locking can describe a wider surface, including shared memory64
+and custom page sizes. That does not make those resources representable by this
+generator. Shared memory64, table64, custom page sizes, typed GC references,
+`v128`, and unresolved signatures do not gain adapter support from a contract. A
 successfully written contract can still be rejected by generation if its known
 types are outside the supported subset.
+
+### Verified memory runtime matrix
+
+| Runtime | Non-shared memory32 | Shared memory32 | Non-shared memory64 |
+| ------- | ------------------- | --------------- | ------------------- |
+| Node.js `v24.12.0`, V8 `13.6.233.17-node.37` | Supported | Supported | Supported |
+| Playwright Chromium `156.0.8078.4` | Supported | Supported | Supported |
+
+The matrix records `WebAssembly.Memory` construction and generated import-probe
+linking. Matching imports are accepted and memory32/memory64 or shared/non-shared
+mismatches are rejected. The memory64 JavaScript descriptor uses
+`address: "i64"` with BigInt `initial` and `maximum` values; shared memory32
+requires a maximum. Shared memory64 remains outside the generated adapter subset.
+
+TypeScript 7.0.2's bundled DOM declarations still type memory descriptor
+`initial` and `maximum` as `number`. Generated adapters compile strictly and type
+both memory classes as `WebAssembly.Memory`; a TypeScript host constructing
+memory64 needs BigInt-compatible DOM typings or a narrow descriptor cast until
+the standard library is updated.
 
 ## Run the resource end-to-end check
 
@@ -240,11 +261,12 @@ With Node.js 24, the configured MoonBit toolchain, and `wasm-tools` available, r
 
 ```powershell
 npm --prefix runtime ci
-pwsh -NoProfile -File scripts/verify-resources.ps1
+powershell -NoProfile -File scripts/verify-resources.ps1
 ```
 
 The script rebuilds the resource fixtures from WAT and checks their bytes,
 parses real CLI JSON, verifies changed and reindexed surfaces, compiles adapters
-with strict TypeScript, and exercises real resources in Node.js. It also rejects
-missing or incorrectly typed imports, mismatched artifact bytes, and invalid
-contracts. Success ends with `MOONHOSTABI_RESOURCE_E2E_STATUS=GO`.
+with strict TypeScript, and exercises real resources in Node.js and Chromium,
+including shared memory32 and non-shared memory64. It also rejects missing or
+incorrectly typed imports, mismatched artifact bytes, and invalid contracts.
+Success ends with `MOONHOSTABI_RESOURCE_E2E_STATUS=GO`.

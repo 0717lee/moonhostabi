@@ -76,8 +76,16 @@ fn resource_probe(
 }
 
 ///|
-fn resource_limits(minimum : Int64, maximum : Int64?) -> Array[Int32] {
-  let bytes = [if maximum is Some(_) { 1 } else { 0 }]
+fn resource_limits(
+  minimum : Int64,
+  maximum : Int64?,
+  shared~ : Bool = false,
+  memory64~ : Bool = false,
+) -> Array[Int32] {
+  let flags = (if maximum is Some(_) { 1 } else { 0 }) |
+    (if shared { 2 } else { 0 }) |
+    (if memory64 { 4 } else { 0 })
+  let bytes = [flags]
   resource_uleb(bytes, minimum)
   if maximum is Some(value) {
     resource_uleb(bytes, value)
@@ -99,7 +107,12 @@ fn resource_bindings(
       typescript: "WebAssembly.Memory",
       probe: resource_probe(
         2,
-        resource_limits(memory.minimum_pages, memory.maximum_pages),
+        resource_limits(
+          memory.minimum_pages,
+          memory.maximum_pages,
+          shared=memory.shared,
+          memory64=memory.memory64,
+        ),
       ),
     })
   }
@@ -173,24 +186,30 @@ fn validate_resource_surface_for_adapter(
     )
   }
   for memory in surface.memories {
-    if memory.memory64 || memory.shared || memory.page_size_log2 != 16 {
+    if memory.page_size_log2 != 16 || (memory.shared && memory.memory64) {
       diagnostics.push(
         generator_diagnostic(
           memory.path,
-          "resource adapter supports only non-shared memory32 with 65536-byte pages",
+          "resource adapter supports non-shared memory32, shared memory32, and non-shared memory64 with 65536-byte pages",
         ),
       )
     }
+    if memory.shared && memory.maximum_pages is None {
+      diagnostics.push(
+        generator_diagnostic(memory.path, "shared memory requires maximumPages"),
+      )
+    }
+    let page_bound = if memory.memory64 { 281474976710656L } else { 65536L }
     if memory.minimum_pages < 0L ||
-      memory.minimum_pages > 65536L ||
+      memory.minimum_pages > page_bound ||
       (
         memory.maximum_pages is Some(maximum) &&
-        (maximum < memory.minimum_pages || maximum > 65536L)
+        (maximum < memory.minimum_pages || maximum > page_bound)
       ) {
       diagnostics.push(
         generator_diagnostic(
           memory.path,
-          "memory limits must be ordered and within memory32 bounds",
+          "memory limits must be ordered and within the selected address space",
         ),
       )
     }

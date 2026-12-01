@@ -161,6 +161,50 @@ test "resource adapter uses verified contracts typed resources and default probe
 }
 
 ///|
+test "resource adapter supports shared memory32 and non-shared memory64 probes" {
+  let abi = generator_fixture_abi()
+  let shared = {
+    ..resource_adapter_surface().memories[0],
+    path: "imports[\"env\"][\"shared\"]",
+    name: "shared",
+    shared: true,
+  }
+  let memory64 = {
+    ..resource_adapter_surface().memories[0],
+    path: "imports[\"env\"][\"wide\"]",
+    name: "wide",
+    memory64: true,
+  }
+  let surface = {
+    ..resource_adapter_surface(),
+    memories: [shared, memory64],
+    tables: [],
+    globals: [],
+    tags: [],
+  }
+  let generated = generate_typescript_adapter_with_resource_contract(
+    abi,
+    @contract.create_contract_draft(abi),
+    surface,
+    @resource.create_resource_contract_v5(surface),
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  )
+  inspect(generated.diagnostics.length(), content="0")
+  inspect(
+    generated.typescript.contains(
+      "probe: [0, 97, 115, 109, 1, 0, 0, 0, 2, 12, 1, 0, 5, 118, 97, 108, 117, 101, 2, 3, 1, 3]",
+    ),
+    content="true",
+  )
+  inspect(
+    generated.typescript.contains(
+      "probe: [0, 97, 115, 109, 1, 0, 0, 0, 2, 12, 1, 0, 5, 118, 97, 108, 117, 101, 2, 5, 1, 3]",
+    ),
+    content="true",
+  )
+}
+
+///|
 test "resource adapter rejects mismatched contracts and unsupported resources" {
   let abi = generator_fixture_abi()
   let surface = resource_adapter_surface()
@@ -197,8 +241,10 @@ test "resource adapter rejects unrepresentable resource kinds and invalid artifa
   let abi = generator_fixture_abi()
   let surface = resource_adapter_surface()
   let cases = [
-    { ..surface, memories: [{ ..surface.memories[0], memory64: true, }], },
-    { ..surface, memories: [{ ..surface.memories[0], shared: true, }], },
+    {
+      ..surface,
+      memories: [{ ..surface.memories[0], memory64: true, shared: true, }],
+    },
     { ..surface, memories: [{ ..surface.memories[0], page_size_log2: 12, }], },
     { ..surface, tables: [{ ..surface.tables[0], table64: true, }], },
     { ..surface, tables: [{ ..surface.tables[0], element_type: "typedref", }], },

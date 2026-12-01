@@ -2,8 +2,21 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+### Added
+
+- Generated resource adapters support shared memory32 and non-shared memory64
+  with 65,536-byte pages, including matching Wasm import probes and Node/Chromium
+  positive and negative tests.
+- Reproducible `resources-memory64` and `resources-shared-memory` fixtures with
+  imported, re-exported, and defined memories.
+
 ### Changed
 
+- Precompute imported function type indices and use maps for reachable-type and
+  emitted-ID membership while preserving canonical order and diagnostics.
+- Run the resource E2E gate on PowerShell 5.1 as well as PowerShell 7.
 - Pin the verification and release toolchains to `moonc v1.0.0-rc1+3c0520448`
   (`moon` / `moonrun 0.1.20261126`), including updated Linux/Windows archive
   and installer checksums.

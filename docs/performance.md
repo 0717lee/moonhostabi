@@ -139,6 +139,32 @@ compiler output and do not establish performance on production artifacts.
 `-ArtifactPath` adds a separate real-artifact observation with its own identity.
 Neither path instantiates Wasm or executes application code.
 
+## Projection index complexity
+
+Version `0.7.0` precomputes imported function type indices and uses maps for
+reachable-type and emitted-ID membership. Let `I` be the number of imported
+functions, `E` the number of exported functions, `F` the number of defined
+functions, `R` the number of reachable raw types, and `D` the number of emitted
+type definitions. Function-index lookup
+previously scanned the import list for every export, and reachability and
+emission used linear `contains` checks:
+
+| Path | Before | After |
+| ---- | ------ | ----- |
+| Imported function type table | Repeated per lookup | Built once in `O(I)` |
+| Export function-index lookup | `O(E * I + E + F)` | `O(E + F)` after the table |
+| Reachable-type visitation | `O(R^2)` | Expected `O(R)` with a bounded-index `Map` |
+| Emitted canonical IDs | `O(D^2)` | Expected `O(D)` with a `Map` |
+| Canonical reachable-order sort | `O(R log R)` | Unchanged |
+
+For the changed lookup and visitation paths, the aggregate cost changes from
+`O(E * I + R^2 + D^2 + R log R)` to expected
+`O(I + E + F + R + D + R log R)`. This excludes the existing canonicalization
+algorithm, the separate import/export traversals, and function sorting. Map
+storage is bounded by the module's validated type index space and the number of
+emitted definitions. This is a complexity improvement, not a latency claim; the
+synthetic corpus remains the correctness and timing gate.
+
 ## Measurement and interpretation
 
 Each warmup and sample launches a fresh native process. Timing uses

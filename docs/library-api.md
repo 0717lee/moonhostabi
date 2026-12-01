@@ -5,15 +5,17 @@ CLI is the recommended integration point for release pipelines. Library users
 can import the model, lockfile, compatibility, contract, generator, or
 verification packages when they need an in-process gate.
 
-The `0.6.1` release explicitly exports the existing public trait methods and is
-verified from source with `moonc 1.0.0-rc1`. Its publication is pending; use the
-source and isolated package gates in [the consumer guide](consumer-example.md) to test it.
+The `0.6.1` release explicitly exports the existing public trait methods. The
+`0.7.0` release candidate adds shared memory32 and non-shared memory64
+generated-adapter support and is verified from source with `moonc 1.0.0-rc1`. Its
+publication is pending; use the source and isolated package gates in
+[the consumer guide](consumer-example.md) to test it.
 
-For `0.6.0`, use the following commands in a downstream MoonBit project after
+For `0.7.0`, use the following commands in a downstream MoonBit project after
 confirming publication availability below:
 
 ```powershell
-moon add 0717lee/moonhostabi@0.6.0
+moon add 0717lee/moonhostabi@0.7.0
 moon update
 moon check
 ```
@@ -135,12 +137,16 @@ type probes before instantiating the application module, then validate its
 exported resources. The probes have no code or start function and check real
 resource types, declared limits, global mutability, and tag signatures.
 
-Generation supports non-shared memory32 with 65,536-byte pages, table32 with
-`funcref`/`externref` elements, scalar or `externref` globals, and tags with
-scalar or `externref` parameters and no results. A wider analyzable surface
-does not imply adapter support. Runtime SHA-256 needs `crypto.subtle`; use
-Node.js 24 or a supporting browser in a secure context. Regenerate for any
-artifact byte change, even when its resource surface is unchanged.
+Generation supports non-shared memory32, shared memory32, and non-shared
+memory64 with 65,536-byte pages, table32 with `funcref`/`externref` elements,
+scalar or `externref` globals, and tags with scalar or `externref` parameters
+and no results. Shared memory requires a maximum; shared memory64 remains
+unsupported. A wider analyzable surface does not imply adapter support. Runtime
+SHA-256 needs `crypto.subtle`; use Node.js 24 or a supporting browser in a secure
+context. The verified Node.js 24.12.0 and Chromium 156.0.8078.4 matrix is in the
+[resource protocol](resource-protocol.md#verified-memory-runtime-matrix).
+Regenerate for any artifact byte change, even when its resource surface is
+unchanged.
 
 ## Keep legacy guard APIs separate
 

@@ -62,13 +62,13 @@ if (resourceMode) {
     path: resolve(browserDirectory, "resources-helper.mjs"),
     contentType: "text/javascript; charset=utf-8",
   });
-  for (const name of ["resources", "resources-imports", "resources-escaped"]) {
+  for (const name of ["resources", "resources-imports", "resources-escaped", "resources-memory64", "resources-shared-memory"]) {
     assets.set(`/generated/${name}/adapter.js`, {
       path: resolve(generatedRoot, name, "adapter.js"),
       contentType: "text/javascript; charset=utf-8",
     });
   }
-  for (const name of ["resources", "resources-imports", "resources-escaped", "resources-changed", "resources-imports-start-changed"]) {
+  for (const name of ["resources", "resources-imports", "resources-escaped", "resources-memory64", "resources-shared-memory", "resources-changed", "resources-imports-start-changed"]) {
     assets.set(`/fixtures/${name}.wasm`, {
       path: resolve(fixtureRoot, `${name}.wasm`),
       contentType: "application/wasm",
