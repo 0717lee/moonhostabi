@@ -1,6 +1,22 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.1] - 2026-12-01
+
+### Changed
+
+- Use Map membership for resource projection, return compatibility early for
+  equal validated resource surfaces, and reuse one canonical surface encoding
+  during resource-contract validation.
+- Keep public APIs, adapter/contract bytes and diagnostics unchanged; only the
+  generator manifest version advances.
+
+### Validation
+
+- Native: 199/199 tests; JavaScript and wasm-gc: 162/162 tests each.
+- Python benchmark corpus unit tests: 19 passed, 1 skipped because PowerShell 7
+  is unavailable on this host.
+- Alternating A/B measured -6.6% for 128 memory exports, -10.6% for 512 memory
+  exports, -3.9% for 512 function exports and -0.9% for 128 memory exports.
 
 ## [0.7.0] - 2026-12-01
 

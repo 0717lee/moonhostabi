@@ -165,6 +165,42 @@ storage is bounded by the module's validated type index space and the number of
 emitted definitions. This is a complexity improvement, not a latency claim; the
 synthetic corpus remains the correctness and timing gate.
 
+## Production-oriented local baseline, 2026-12-01
+
+The 0.7.0 native release binary was measured with 10 warmups and 20 process
+samples per workload on Windows. Selected results:
+
+| Workload | Median ms | P95 ms |
+|---|---:|---:|
+| Inspect 8 MiB custom payload | 27.08 | 29.03 |
+| Inspect 2,048 exports | 38.72 | 59.59 |
+| Inspect 512 distinct types | 26.62 | 29.23 |
+| Verify 512 memory exports | 40.62 | 44.68 |
+| Generate 512 function exports | 40.96 | 45.06 |
+| Generate 128 memory exports | 39.38 | 43.23 |
+
+The largest observed peak working set was 16,068,608 bytes for the 8 MiB
+custom-payload case. These local observations support build/CI latency planning;
+they are not a cross-machine SLA. Raw samples are in
+`_build/perf-sla/results.json`.
+
+## Third-round resource fast paths, 2026-12-01
+
+The 0.7.1 working tree was compared with its preserved 0.7.0 baseline using 10 warmups and 30 paired process samples per workload. Resource projection now uses Map membership instead of linear `contains`, equal validated resource surfaces return compatibility before building field maps, and resource-contract validation reuses one canonical surface encoding. Responses and generated-file hashes remained identical.
+
+| Workload | Paired median change |
+|---|---:|
+| Verify 128 memory exports | -6.6% |
+| Verify 512 memory exports | -10.6% |
+| Generate 512 function exports | -3.9% |
+| Generate 128 memory exports | -0.9% |
+
+Other corpus cases stayed within -3.3% to +3.0%. These are local paired observations, not a cross-machine SLA. Raw samples are in `_build/benchmarks/round3-hostabi-final/results.json`.
+
+## Fourth-round canonical reuse candidate, 2026-12-01
+
+Skipping repeated canonicalization for already-canonical ABIs was tested with 10 warmups and 30 paired samples. Generate-exports improved 4.4%, but generate-resources regressed 3.4%; a 50-sample recheck still showed -3.1%/+2.2%. The candidate was reverted, and the third-round resource fast paths remain the retained tree.
+
 ## Measurement and interpretation
 
 Each warmup and sample launches a fresh native process. Timing uses

@@ -259,7 +259,7 @@ pub fn project_resource_artifact_from_module(
   let shared_flags = artifact_memory_shared_flags(bytes, wasm)
   let memory_types : Array[@wasm_types.MemoryType] = []
   let memories : Array[MemoryResource] = []
-  let resolved : Array[String] = []
+  let resolved : Map[String, Bool] = Map([])
   for imported in wasm.imports {
     if imported.desc is Memory(value) {
       let path = resource_path(Some(imported.mod_name), imported.name)
@@ -273,7 +273,7 @@ pub fn project_resource_artifact_from_module(
           imported.name,
         ),
       )
-      resolved.push("\{path}: shared memory metadata unavailable")
+      resolved["\{path}: shared memory metadata unavailable"] = true
     }
   }
   for value in wasm.memories {
@@ -287,14 +287,14 @@ pub fn project_resource_artifact_from_module(
       memories.push(
         artifact_memory_resource(value, shared, None, exported.name),
       )
-      resolved.push("\{path}: shared memory metadata unavailable")
+      resolved["\{path}: shared memory metadata unavailable"] = true
     }
   }
   let result : ResourceSurfaceV4 = {
     ..surface,
     memories,
     unsupported: surface.unsupported.filter(fn(item) {
-      !resolved.contains(item)
+      resolved.get(item) is None
     }),
   }
   validate_surface_v4(result)

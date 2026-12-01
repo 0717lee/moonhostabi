@@ -10,15 +10,14 @@ host-contract drift, and emits a strict TypeScript/ESM adapter. See [the
 validation evidence](docs/validation.md) for local results, historical public
 Linux/Windows CI runs, hashes, runtime observations, and limits.
 
-Release candidate: `0717lee/moonhostabi@0.7.0`; the latest published release is
-`0.6.1`. This source tree is verified with `moonc v1.0.0-rc1+3c0520448`. See
+Current release: `0717lee/moonhostabi@0.7.1`; the previous release is
+`0.7.0`. This source tree is verified with `moonc v1.0.0-rc1+3c0520448`. See
 [release availability and installation](docs/library-api.md),
 [Mooncakes](https://mooncakes.io/docs/0717lee/moonhostabi) and the
 [Changelog](CHANGELOG.md).
 
-Version `0.7.0` adds generated-adapter support for shared memory32 and
-non-shared memory64, and reduces projector index and membership lookup
-complexity.
+Version `0.7.1` keeps the public API unchanged and speeds resource projection,
+equal-surface compatibility checks and canonical resource-contract encoding.
 
 Version `0.6.0` adds [checked input limits](docs/input-limits.md),
 [reproducible native benchmarks](docs/performance.md), and

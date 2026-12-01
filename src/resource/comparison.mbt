@@ -97,6 +97,15 @@ pub fn compare_resource_surfaces(
       recommendation: "Resolve unsupported resource metadata before accepting compatibility.",
     })
   }
+  if !unknown && before == after {
+    return {
+      schema_version: 1,
+      classification: "compatible",
+      compatible: true,
+      exit_code: 0,
+      changes: [],
+    }
+  }
   let old_fields = resource_fields(before)
   let new_fields = resource_fields(after)
   let all_paths : Map[String, Bool] = Map([])

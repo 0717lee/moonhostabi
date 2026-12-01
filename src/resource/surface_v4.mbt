@@ -169,12 +169,12 @@ pub fn validate_resource_contract_v5(
   } catch {
     _ => return false
   }
+  let surface_json = encode_resource_surface_v4(surface)
   surface.unsupported.is_empty() &&
   contract.unsupported.is_empty() &&
   contract.schema_version == 5 &&
-  contract.abi_sha256 == resource_surface_v4_sha256(surface) &&
-  encode_resource_surface_v4(surface) ==
-  encode_resource_surface_v4(contract_v5_surface(contract))
+  contract.abi_sha256 == sha256_text(surface_json) &&
+  surface_json == encode_resource_surface_v4(contract_v5_surface(contract))
 }
 
 ///|

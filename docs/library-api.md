@@ -6,16 +6,16 @@ can import the model, lockfile, compatibility, contract, generator, or
 verification packages when they need an in-process gate.
 
 The `0.6.1` release explicitly exports the existing public trait methods. The
-`0.7.0` release candidate adds shared memory32 and non-shared memory64
-generated-adapter support and is verified from source with `moonc 1.0.0-rc1`. Its
-publication is pending; use the source and isolated package gates in
-[the consumer guide](consumer-example.md) to test it.
+`0.7.0` release adds shared memory32 and non-shared memory64 generated-adapter
+support. The `0.7.1` release keeps that public API unchanged and improves
+resource projection, equal-surface compatibility checks and canonical encoding
+reuse; it is verified from source with `moonc 1.0.0-rc1`.
 
-For `0.7.0`, use the following commands in a downstream MoonBit project after
+For `0.7.1`, use the following commands in a downstream MoonBit project after
 confirming publication availability below:
 
 ```powershell
-moon add 0717lee/moonhostabi@0.7.0
+moon add 0717lee/moonhostabi@0.7.1
 moon update
 moon check
 ```
